@@ -7,11 +7,6 @@
     canonical_server_client: "{{ canonical_site_short_name | default(canonical_server_client, true) }}"
     use_obfuscated: "{{ true if sync_obfuscated_dbs is defined and sync_obfuscated_dbs is true else false }}"
 
-- name: test
-  set_fact:
-    my_var: "{{ client + ('_obfuscated' if use_obfuscated is true else '') }}"
-
-
 - name: More initial facts - for borg restores only
   set_fact:
     repo_name: "{{ canonical_server_client + '-' + canonical_hostname }}"
