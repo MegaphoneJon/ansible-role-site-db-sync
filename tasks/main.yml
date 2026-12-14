@@ -86,6 +86,24 @@
       - "{{ crm_db_name }}"
       - "{{ crm_logging_db_name | default(crm_db_name, true) }}"
 
+- name: CMS only DB sync
+  set_fact:
+    canonical_db_names:
+      - "{{ canonical_cms_db_name | default(none, true) + ('_obfuscated' if use_obfuscated is true else '') }}"
+    db_names:
+      - "{{ cms_db_name | default(none, true) }}"
+  when: onlydb|default('', true) == 'cms'
+
+- name: CRM only DB sync
+  set_fact:
+    canonical_db_names:
+      - "{{ canonical_crm_db_name + ('_obfuscated' if use_obfuscated is true else '') }}"
+      - "{{ canonical_crm_quicklogging_db_name if use_obfuscated is true else canonical_crm_quicklogging_db_name | default(canonical_crm_logging_db_name, true) | default(canonical_crm_db_name, true) }}"
+    db_names:
+      - "{{ crm_db_name }}"
+      - "{{ crm_logging_db_name | default(crm_db_name, true) }}"
+  when: onlydb|default('', true) == 'crm'
+
 # common to both
 - name: create a list of unique db names, removing blanks
   set_fact:
