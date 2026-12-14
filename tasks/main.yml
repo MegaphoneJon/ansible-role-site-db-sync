@@ -48,6 +48,13 @@
   # chown to run_as_user would hand the code back to PHP.
   when: run_as_user != ansible_user and deploy_user == run_as_user
 
+# Files changed after this are the ones git and composer bring in; see
+# "Let Apache read new static files" below.
+- name: Mark the time before pulling
+  ansible.builtin.tempfile:
+    suffix: .site-db-sync-marker
+  register: _sds_marker
+
 # unique to non-initial
 # FIXME: docker_dev should be able to git pull but run_as_user is me and my SSH key has a passphrase.
 - name: git pull
@@ -355,6 +362,21 @@
     executable: "{{ php_path|default(omit) }}"
   when: cms == "Drupal8"
   become_user: "{{ deploy_user }}"
+
+# New static files (CSS, JS, images) from the pull, submodules or composer
+# don't get Apache's read ACL from their directory. Runs every sync, because
+# the submodule update and composer don't report whether they changed files.
+- name: Let Apache read new static files
+  ansible.builtin.include_role:
+    name: site-permissions
+    tasks_from: new-static-files.yml
+  vars:
+    site_permissions_since: "{{ _sds_marker.path }}"
+
+- name: Remove the time marker
+  ansible.builtin.file:
+    path: "{{ _sds_marker.path }}"
+    state: absent
 
 - name: Turn off Nagios cron check on dev/test sites
   command: "drush --root={{ webroot }} -y vset nagios_func_cron 0"
