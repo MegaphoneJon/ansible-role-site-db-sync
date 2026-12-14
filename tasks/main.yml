@@ -31,7 +31,9 @@
     owner: "{{ run_as_user }}"
     group: "{{ run_as_user }}"
     recurse: yes
-  when: run_as_user != ansible_user
+  # With a deploy user, site-permissions sets ownership; a recursive
+  # chown to run_as_user would hand the code back to PHP.
+  when: run_as_user != ansible_user and deploy_user == run_as_user
 
 # unique to non-initial
 - name: Ensure file owner/perms are correct (git)
@@ -42,7 +44,9 @@
     owner: "{{ run_as_user }}"
     group: "{{ run_as_user }}"
     recurse: yes
-  when: run_as_user != ansible_user
+  # With a deploy user, site-permissions sets ownership; a recursive
+  # chown to run_as_user would hand the code back to PHP.
+  when: run_as_user != ansible_user and deploy_user == run_as_user
 
 # unique to non-initial
 # FIXME: docker_dev should be able to git pull but run_as_user is me and my SSH key has a passphrase.
@@ -54,7 +58,7 @@
     track_submodules: no
     key_file: "{{ ssh_key_location + '/id_ed25519' if ssh_key_location is defined else omit }}"
     ssh_opts: "{{ '-o UserKnownHostsFile=' + ssh_key_location + '/known_hosts' if ssh_key_location is defined else omit }}"
-  become_user: "{{ run_as_user }}"
+  become_user: "{{ deploy_user }}"
   when: git_repo_url is not none and (pantheon_site_code is not defined or pantheon_site_code == None) and 'docker_dev' not in group_names
 
 # unique to non-initial
@@ -64,7 +68,7 @@
   args:
     chdir: "{{ gitroot }}"
   changed_when: false
-  become_user: "{{ run_as_user }}"
+  become_user: "{{ deploy_user }}"
   when: git_repo_url is not none and (pantheon_site_code is not defined or pantheon_site_code == None)
 
 # unique to non-initial
@@ -126,7 +130,8 @@
     path: "{{ sqldumps_path }}"
     state: directory
     mode: 02770
-  become_user: "{{ run_as_user }}"
+  # With a deploy user, PHP can't create folders in the git root.
+  become_user: "{{ 'root' if deploy_user != run_as_user else run_as_user }}"
   when: gitignore.stat.exists
 
 - name: Check if sql-dumps dir exists
@@ -349,11 +354,13 @@
     composer_executable: "{{ ansible_facts.env.HOME + '/bin/composer' if 'mayfirst_ng_site' in group_names else omit }}"
     executable: "{{ php_path|default(omit) }}"
   when: cms == "Drupal8"
-  become_user: "{{ run_as_user }}"
+  become_user: "{{ deploy_user }}"
 
 - name: Turn off Nagios cron check on dev/test sites
   command: "drush --root={{ webroot }} -y vset nagios_func_cron 0"
   when: cms == 'Drupal' and env != 'Live'
+  # This loads Drupal, so never as root.
+  become_user: "{{ run_as_user }}"
 
 - name: Fix wp-load setting
   command: wp eval '$c=[civi_wp()->admin, "add_wpload_setting"]; if (is_callable($c)) $c();' --path={{ webroot }}
